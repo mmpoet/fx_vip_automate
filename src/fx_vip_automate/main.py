@@ -1,10 +1,11 @@
 import keyring as kr
 
-from fxconnection import FXStreetClient, ForumService, FXHTMLParser, MessageParser, Order
-from symbols import TRADE_SYMBOLS
-from mt_client import MT5Trader
-import MetaTrader5 as mt5
+from fx_vip_automate.fxconnection import FXStreetClient, ForumService, FXHTMLParser, MessageParser, Order
+from fx_vip_automate.symbols import TRADE_SYMBOLS
+from fx_vip_automate.mt_client import MT5Trader
 
+import MetaTrader5 as mt5
+print('imports')
 
 def get_forum_client(email, password):
     fx_client = FXStreetClient(email, password)
@@ -89,7 +90,6 @@ def get_orders_from_fx_forum():
         penultimate_page_parser = FXHTMLParser(penultimate_page.text)
         parse_page(penultimate_page_parser)
         valid_messages += get_valid_messages(penultimate_page_parser)
-
     orders = process_messages(valid_messages)
     return orders
 
@@ -151,9 +151,7 @@ def set_up_trades(mt5_client, order):
 def main():
 
     # date = None
-
     orders = get_orders_from_fx_forum()
-
     # MT5
     ##
     mt5_client = config_mt5_client()
