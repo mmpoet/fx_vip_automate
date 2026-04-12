@@ -255,6 +255,7 @@ def main():
         orders = get_orders_from_fx_forum()
         mt5_client = config_mt5_client()
         logger.info("Starting trade setup for %s symbol containers", len(orders))
+        mt5_client.cancel_all_pending_orders()
         for order in orders:
             set_up_trades(mt5_client, order)
         logger.info("Run finished successfully")

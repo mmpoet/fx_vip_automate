@@ -94,3 +94,49 @@ class MT5Trader:
             return None
 
         return mt5.symbol_info(symbol)
+
+    def cancel_all_pending_orders(self):
+        if not self.connected:
+            logger.warning("Pending order cancellation requested before MT5 connection was established")
+            return {"cancelled": [], "failed": []}
+
+        pending_orders = mt5.orders_get()
+        if pending_orders is None:
+            logger.error("MT5 orders_get() failed with error %s", mt5.last_error())
+            return {"cancelled": [], "failed": []}
+
+        if not pending_orders:
+            logger.info("No pending orders found to cancel")
+            return {"cancelled": [], "failed": []}
+
+        summary = {"cancelled": [], "failed": []}
+        logger.info("Cancelling %s pending orders", len(pending_orders))
+        for order in pending_orders:
+            request = {
+                "action": mt5.TRADE_ACTION_REMOVE,
+                "order": order.ticket,
+                "symbol": order.symbol,
+                "comment": "Cancelled by fx_vip_automate",
+            }
+
+            logger.debug("Sending cancellation request for pending order %s on %s", order.ticket, order.symbol)
+            result = mt5.order_send(request)
+            if result is None:
+                logger.error("MT5 order_send returned None while cancelling ticket=%s", order.ticket)
+                summary["failed"].append(order.ticket)
+                continue
+
+            if result.retcode != mt5.TRADE_RETCODE_DONE:
+                logger.error(
+                    "Failed to cancel pending order %s on %s with retcode=%s",
+                    order.ticket,
+                    order.symbol,
+                    result.retcode,
+                )
+                summary["failed"].append(order.ticket)
+                continue
+
+            logger.info("Cancelled pending order %s on %s", order.ticket, order.symbol)
+            summary["cancelled"].append(order.ticket)
+
+        return summary
