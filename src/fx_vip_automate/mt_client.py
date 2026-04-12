@@ -1,16 +1,12 @@
+import logging
+
 import MetaTrader5 as mt5
+
+logger = logging.getLogger(__name__)
 
 
 class MT5Trader:
     def __init__(self, login=None, password=None, server=None, path=None):
-        """
-        Initialize the MT5Trader instance.
-
-        :param login: Account login number.
-        :param password: Account password.
-        :param server: Broker server name.
-        :param path: Path to the MetaTrader 5 terminal executable.
-        """
         self.login = login
         self.password = password
         self.server = server
@@ -18,55 +14,43 @@ class MT5Trader:
         self.connected = False
 
     def connect(self):
-        """
-        Initialize connection to MetaTrader 5 terminal.
-
-        :return: True if connected successfully, False otherwise.
-        """
         if not mt5.initialize(path=self.path, login=self.login, password=self.password, server=self.server):
-            print(f"initialize() failed, error code = {mt5.last_error()}")
+            logger.error("MT5 initialize() failed with error %s", mt5.last_error())
             return False
-        else:
-            self.connected = True
-            return True
+
+        self.connected = True
+        logger.info("Connected to MetaTrader 5 server %s", self.server)
+        return True
 
     def disconnect(self):
-        """
-        Shutdown connection to MetaTrader 5 terminal.
-        """
         mt5.shutdown()
         self.connected = False
+        logger.info("Disconnected from MetaTrader 5")
 
     def get_account_info(self):
-        """
-        Retrieve account information.
-
-        :return: AccountInfo namedtuple or None if not connected.
-        """
         if self.connected:
             return mt5.account_info()
-        else:
-            print("Not connected to MetaTrader 5 terminal.")
-            return None
 
-    def place_order(self, action, symbol, lot, order_type, price=None, sl=None, tp=None, magic=None, comment=None, deviation=10):
-        """
-        Place a trading order.
+        logger.warning("Account info requested before MT5 connection was established")
+        return None
 
-        :param symbol: Trading symbol (e.g., 'EURUSD').
-        :param lot: Volume of the trade in lots.
-        :param order_type: Type of the order (e.g., mt5.ORDER_TYPE_BUY).
-        :param price: Price at which to execute the order.
-        :param sl: Stop loss price.
-        :param tp: Take profit price.
-        :param deviation: Maximum price deviation in points.
-        :return: OrderSendResult namedtuple.
-        """
+    def place_order(
+        self,
+        action,
+        symbol,
+        lot,
+        order_type,
+        price=None,
+        sl=None,
+        tp=None,
+        magic=None,
+        comment=None,
+        deviation=10,
+    ):
         if not self.connected:
-            print("Not connected to MetaTrader 5 terminal.")
+            logger.warning("Order placement requested before MT5 connection was established")
             return None
 
-        # If price is not specified, use the current market price
         if price is None:
             symbol_info_tick = mt5.symbol_info_tick(symbol)
             if order_type == mt5.ORDER_TYPE_BUY:
@@ -74,10 +58,9 @@ class MT5Trader:
             elif order_type == mt5.ORDER_TYPE_SELL:
                 price = symbol_info_tick.bid
             else:
-                print("Invalid order type.")
+                logger.error("Unsupported market order type %s for symbol %s", order_type, symbol)
                 return None
 
-        # Prepare the order request
         request = {
             "action": action,
             "symbol": symbol,
@@ -89,31 +72,25 @@ class MT5Trader:
             "deviation": deviation,
             "magic": magic,
             "comment": comment,
-            "type_time": mt5.ORDER_TIME_GTC,  # Good till canceled
+            "type_time": mt5.ORDER_TIME_GTC,
             "type_filling": mt5.ORDER_FILLING_RETURN,
         }
 
-        # Send the order request
+        logger.debug("Sending MT5 order request for %s: %s", symbol, request)
         result = mt5.order_send(request)
+        if result is None:
+            logger.error("MT5 order_send returned None for %s", symbol)
+            return None
+
         if result.retcode != mt5.TRADE_RETCODE_DONE:
-            print(f"Order failed, retcode={result.retcode}")
+            logger.error("Order failed for %s with retcode=%s", symbol, result.retcode)
         else:
-            print(f"Order placed successfully, order ticket={result.order}")
+            logger.info("Order placed successfully for %s, ticket=%s", symbol, result.order)
         return result
 
     def symbol_info(self, symbol):
-        """
-        Retrieve information about a specific symbol.
-
-        :param symbol: Trading symbol.
-        :return: SymbolInfo namedtuple or None.
-        """
         if not self.connected:
-            print("Not connected to MetaTrader 5 terminal.")
+            logger.warning("Symbol info requested before MT5 connection was established")
             return None
 
         return mt5.symbol_info(symbol)
-
-
-# symbol trade_tick_value
-# account balance, currency
