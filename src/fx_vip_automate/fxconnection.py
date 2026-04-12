@@ -137,8 +137,7 @@ class FXHTMLParser:
         if date:
             date_str = self.validate_date(date)
         else:
-            # date_str = datetime.now().strftime("%d.%m.%Y")
-            date_str='10.04.2026'
+            date_str = datetime.now().strftime("%d.%m.%Y")
 
         self.current_messages += [
             message

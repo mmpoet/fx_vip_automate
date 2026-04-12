@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 
 import MetaTrader5 as mt5
 import keyring as kr
@@ -10,6 +11,16 @@ from fx_vip_automate.mt_client import MT5Trader
 from fx_vip_automate.symbols import TRADE_SYMBOLS
 
 logger = logging.getLogger(__name__)
+RELEVANT_SYMBOLS = [
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "AUDUSD",
+    "USDCAD",
+    "EURGBP",
+    "EURJPY",
+    "XAUUSD",
+]
 
 
 def get_forum_client(email, password):
@@ -101,23 +112,8 @@ def process_messages(messages):
     return symbol_classes
 
 
-def get_orders_from_fx_forum():
-    space = "FX_VIP"
-    email = "munzarmarek@protonmail.com"
-    password = kr.get_password(space, email)
-
-    valid_symbols = [
-        "EURUSD",
-        "GBPUSD",
-        "USDJPY",
-        "AUDUSD",
-        "USDCAD",
-        "EURGBP",
-        "EURJPY",
-        "XAUUSD",
-    ]
-
-    forum_client = get_forum_client(email, password)
+def load_valid_messages_for_current_date(forum_client):
+    logger.info("Loading forum messages for the current trading date")
     last_page = get_last_forum_page(forum_client)
 
     last_page_parser = FXHTMLParser(last_page.text)
@@ -125,13 +121,40 @@ def get_orders_from_fx_forum():
 
     valid_messages = get_valid_messages(last_page_parser)
 
-    if not have_all_symbols(valid_messages, valid_symbols):
+    if not have_all_symbols(valid_messages, RELEVANT_SYMBOLS):
         penultimate_page = get_penultimate_page(forum_client)
         penultimate_page_parser = FXHTMLParser(penultimate_page.text)
         parse_page(penultimate_page_parser)
         valid_messages += get_valid_messages(penultimate_page_parser)
         logger.info("Appended messages from the penultimate page; total messages=%s", len(valid_messages))
 
+    return valid_messages
+
+
+def wait_for_relevant_symbols(forum_client, retry_interval_seconds):
+    attempt = 1
+    while True:
+        logger.info("Checking availability of required symbols for current date, attempt %s", attempt)
+        valid_messages = load_valid_messages_for_current_date(forum_client)
+        if have_all_symbols(valid_messages, RELEVANT_SYMBOLS):
+            logger.info("Required symbols for the current date are available")
+            return valid_messages
+
+        logger.warning(
+            "Required symbols are not available yet. Pausing for %s seconds before retrying",
+            retry_interval_seconds,
+        )
+        time.sleep(retry_interval_seconds)
+        attempt += 1
+
+
+def get_orders_from_fx_forum(retry_interval_seconds):
+    space = "FX_VIP"
+    email = "munzarmarek@protonmail.com"
+    password = kr.get_password(space, email)
+
+    forum_client = get_forum_client(email, password)
+    valid_messages = wait_for_relevant_symbols(forum_client, retry_interval_seconds)
     logger.info("Messages loaded from FX forum")
     orders = process_messages(valid_messages)
     logger.info("Orders prepared from FX forum messages")
@@ -245,14 +268,16 @@ def set_up_trades(mt5_client, order):
 
 def main():
     log_level = os.getenv("FX_VIP_LOG_LEVEL", "INFO")
+    retry_interval_seconds = int(os.getenv("FX_VIP_SYMBOL_RECHECK_SECONDS", "900"))
     run_id = setup_logging(log_level)
     mt5_client = None
 
     logger.info("Run started with log level %s", log_level.upper())
     logger.debug("Assigned run id %s", run_id)
+    logger.info("Symbol availability recheck interval set to %s seconds", retry_interval_seconds)
 
     try:
-        orders = get_orders_from_fx_forum()
+        orders = get_orders_from_fx_forum(retry_interval_seconds)
         mt5_client = config_mt5_client()
         logger.info("Starting trade setup for %s symbol containers", len(orders))
         mt5_client.cancel_all_pending_orders()
