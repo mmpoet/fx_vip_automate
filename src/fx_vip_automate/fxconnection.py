@@ -146,8 +146,12 @@ class FXHTMLParser:
         ]
         logger.info("Filtered %s messages for date %s", len(self.current_messages), date_str)
 
-    def validate_date(self, date):
-        raise NotImplemented
+    def validate_date(self, date_value):
+        if isinstance(date_value, datetime):
+            dt = date_value
+        else:
+            dt = datetime.strptime(date_value, "%d.%m.%Y")
+        return dt.strftime("%d.%m.%Y")
 
     def filter_order_messages(self, messages):
         cleaned = []
